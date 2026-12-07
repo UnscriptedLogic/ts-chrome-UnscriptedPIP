@@ -1,6 +1,6 @@
 ﻿# UnscriptedPIP
 
-UnscriptedPIP puts YouTube videos in floating Chrome windows. Use regular PiP for one video or Multi PiP for two videos from separate tabs. The Windows companion adds window opacity, cursor dodge, and always-on-top controls for Multi PiP.
+UnscriptedPIP puts YouTube videos in floating Chrome windows. Use regular PiP for one video or Multi PiP to watch videos from several tabs at once. The Windows companion adds window opacity, cursor dodge, and always-on-top controls for Multi PiP.
 
 ## 🛠️ Set up
 
@@ -28,7 +28,7 @@ You need Chrome and Node.js 22.18 or later. Install the .NET 10 SDK on Windows i
 
 | What you want to do                               | Where to find it                                                                                                                                    |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Watch two videos                                  | Choose **Add to Multi PiP** from each YouTube tab. Use **Focus** or **Close** beside each player in the popup.                                      |
+| Watch several videos                              | Choose **Add to Multi PiP** from each YouTube tab. Use **Focus** or **Close** beside each player in the popup.                                      |
 | Adjust window opacity                             | Use the popup slider or the slider in the floating player. **Full opacity on hover** temporarily brings the player to 100%.                         |
 | Move the player aside when the pointer reaches it | Turn on **Dodge cursor**. Hold **Alt** to reach the player controls or resize the window. **Window → Advanced** sets the slide duration and easing. |
 | Pause PiP when another Chrome tab plays sound     | Turn on **Pause for other Chrome tabs**. The fade-out and fade-in default to 1,000 ms each, and the delay before resuming defaults to 1,500 ms.     |
@@ -62,7 +62,8 @@ Close any PiP windows before rebuilding the companion. If you move the repositor
 
 ## Limitations
 
-- Multi PiP supports two source tabs and requires the Windows companion. Keep the video fully within its source tab's scroll area. The source window can be minimized, but closing or navigating away from the source tab closes its player. On-video controls and overlays may appear in the mirror.
+- Multi PiP requires the Windows companion and opens one player per source tab. There is no preset player count. Smooth playback depends on available system resources, and windows can overlap when the monitor fills up.
+- Keep the video fully within its source tab's scroll area. The source window can be minimized. Closing or navigating away from a source tab closes its player. On-video controls and overlays may appear in the mirror.
 - Auto-pause detects audible, unmuted tabs in the same Chrome profile.
 
 Popup typeface by [Alifinart Studio](https://www.behance.net/alifinart). [Mustica Pro Semi Bold](https://alifinart.gumroad.com/l/mustica-pro-semibold)

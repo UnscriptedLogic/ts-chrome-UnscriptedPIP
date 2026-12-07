@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 
 internal readonly record struct HostSettings(int Opacity, bool HoverOpaque, bool Dodge, int Duration,
-    SlideEasing Easing, string? PlayerId, string? PeerId);
+    SlideEasing Easing, string? PlayerId);
 
 internal sealed class NativePipe
 {
@@ -65,10 +65,7 @@ internal sealed class NativePipe
                 string? playerId = root.TryGetProperty("playerId", out JsonElement player) &&
                     player.ValueKind == JsonValueKind.String ? player.GetString() : null;
                 if (playerId is not null && !Guid.TryParseExact(playerId, "N", out _)) continue;
-                string? peerId = root.TryGetProperty("peerId", out JsonElement peer) &&
-                    peer.ValueKind == JsonValueKind.String ? peer.GetString() : null;
-                if (peerId is not null && !Guid.TryParseExact(peerId, "N", out _)) continue;
-                commands.Add(new HostSettings(percent, hoverOpaque, dodge.GetBoolean(), duration, curve, playerId, peerId));
+                commands.Add(new HostSettings(percent, hoverOpaque, dodge.GetBoolean(), duration, curve, playerId));
             }
         }
         catch (IOException)

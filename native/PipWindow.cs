@@ -1,6 +1,6 @@
 internal sealed class PipWindow(nint handle, int browserProcessId, WindowBounds bounds, bool multi) : IDisposable
 {
-    private const int CursorPadding = 10;
+    private const int CursorPadding = PlayerPlacement.CursorPadding;
     private const int ReturnDelayMs = 160;
     private WindowBounds home = bounds;
     private WindowSlide? slide;
@@ -42,12 +42,14 @@ internal sealed class PipWindow(nint handle, int browserProcessId, WindowBounds 
 
         if (home.Contains(cursor, displaced ? CursorPadding : 0))
         {
+            if (multi && !displaced && !IsHovered(cursor, 0)) return true;
             returnAfter = 0;
             WindowBounds target = slide?.Destination ?? current;
             if (!displaced || slide?.Returning == true || target.Contains(cursor, CursorPadding))
             {
-                WindowBounds? peer = multi ? WindowsDesktop.FindPeer(browserProcessId, settings.PeerId) : null;
-                WindowBounds? destination = FindDodgePosition(home, WindowsDesktop.WorkArea(home), cursor, peer);
+                WindowBounds workArea = WindowsDesktop.WorkArea(home);
+                IReadOnlyList<WindowBounds> peers = multi ? WindowsDesktop.ReadOtherPlayers(browserProcessId, handle, workArea) : [];
+                WindowBounds? destination = PlayerPlacement.FindDodgePosition(home, workArea, cursor, peers);
                 if (destination is WindowBounds next && next != current)
                 {
                     if (next != slide?.Destination) BeginSlide(current, next, settings, milliseconds, returning: false);
@@ -86,46 +88,6 @@ internal sealed class PipWindow(nint handle, int browserProcessId, WindowBounds 
             if (movement.Returning) displaced = false;
         }
         return true;
-    }
-
-    internal static WindowBounds? FindDodgePosition(WindowBounds home, WindowBounds workArea, ScreenPoint? cursor, WindowBounds? peer = null)
-    {
-        const int gap = 18;
-        int rightmost = Math.Max(workArea.Left, workArea.Right - home.Width);
-        int bottommost = Math.Max(workArea.Top, workArea.Bottom - home.Height);
-        Span<ScreenPoint> options =
-        [
-            new(home.Left - home.Width - gap, home.Top),
-            new(home.Right + gap, home.Top),
-            new(home.Left, home.Top - home.Height - gap),
-            new(home.Left, home.Bottom + gap),
-            new(workArea.Left, workArea.Top),
-            new(rightmost, workArea.Top),
-            new(workArea.Left, bottommost),
-            new(rightmost, bottommost),
-        ];
-
-        WindowBounds? best = null;
-        int bestOverlap = int.MaxValue;
-        long bestDistance = long.MaxValue;
-        foreach (ScreenPoint option in options)
-        {
-            int x = Math.Clamp(option.X, workArea.Left, rightmost);
-            int y = Math.Clamp(option.Y, workArea.Top, bottommost);
-            WindowBounds candidate = home.At(x, y);
-            if (candidate == home || (cursor is ScreenPoint point && candidate.Contains(point, CursorPadding))) continue;
-
-            int overlap = (candidate.Intersects(home) ? 1 : 0) +
-                (peer is WindowBounds other && candidate.Intersects(other) ? 2 : 0);
-            long dx = x - home.Left;
-            long dy = y - home.Top;
-            long distance = dx * dx + dy * dy;
-            if (overlap > bestOverlap || (overlap == bestOverlap && distance >= bestDistance)) continue;
-            best = candidate;
-            bestOverlap = overlap;
-            bestDistance = distance;
-        }
-        return best;
     }
 
     private bool RestoreHome()

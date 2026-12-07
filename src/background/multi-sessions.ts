@@ -6,17 +6,24 @@ import type { MultiSession } from "./session";
 interface MultiDependencies {
   showStatus(detail: string): void;
   changed(): void;
+  updateWindow(session: MultiSession): void;
   connectDesktop(session: MultiSession, handlers: DesktopHandlers): void;
 }
 
 const playerUrl = chrome.runtime.getURL("multi-player.html");
-const limit = 2;
 
-export function createMultiSessions({ showStatus, changed, connectDesktop }: MultiDependencies) {
+export function createMultiSessions({
+  showStatus,
+  changed,
+  updateWindow,
+  connectDesktop,
+}: MultiDependencies) {
   const sessions = new Map<string, MultiSession>();
+  const sessionsByTab = new Map<number, MultiSession>();
 
   function close(session: MultiSession, error?: string) {
     if (!sessions.delete(session.id)) return;
+    sessionsByTab.delete(session.tabId);
     clearTimeout(session.timeout);
     session.host?.disconnect();
     session.videoPort?.disconnect();
@@ -36,20 +43,16 @@ export function createMultiSessions({ showStatus, changed, connectDesktop }: Mul
   }
 
   async function start(tabId: number) {
-    const existing = [...sessions.values()].find((session) => session.tabId === tabId);
+    const tab = await chrome.tabs.get(tabId);
+    if (!isYouTubeTab(tab.url)) {
+      throw new Error("Open a YouTube video to add it to Multi PiP.");
+    }
+    const existing = sessionsByTab.get(tabId);
     if (existing) {
       if (existing.windowId !== undefined)
         await chrome.windows.update(existing.windowId, { focused: true });
       return;
     }
-    if (sessions.size >= limit)
-      throw new Error("Multi PiP supports two players. Close one to add another.");
-    const tab = await chrome.tabs.get(tabId);
-    if (!isYouTubeTab(tab.url)) {
-      throw new Error("Open a YouTube video to add it to Multi PiP.");
-    }
-    if (sessions.size >= limit || [...sessions.values()].some((session) => session.tabId === tabId))
-      return;
     const session: MultiSession = {
       id: crypto.randomUUID().replaceAll("-", ""),
       tabId,
@@ -57,6 +60,7 @@ export function createMultiSessions({ showStatus, changed, connectDesktop }: Mul
       opacity: null,
     };
     sessions.set(session.id, session);
+    sessionsByTab.set(tabId, session);
     session.timeout = setTimeout(
       () => close(session, "The Multi PiP player did not finish opening."),
       12000,
@@ -171,7 +175,7 @@ export function createMultiSessions({ showStatus, changed, connectDesktop }: Mul
         case "opacity":
           if (Number.isInteger(message.value) && message.value >= 20 && message.value <= 100) {
             session.opacity = message.value;
-            changed();
+            updateWindow(session);
           }
           break;
         case "source": {

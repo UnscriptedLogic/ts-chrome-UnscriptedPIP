@@ -128,11 +128,25 @@ internal static class WindowsDesktop
         return match;
     }
 
-    public static WindowBounds? FindPeer(int browserProcessId, string? peerId)
+    public static List<WindowBounds> ReadOtherPlayers(int browserProcessId, nint ownWindow, WindowBounds workArea)
     {
-        if (peerId is null) return null;
-        nint window = FindPlayer(browserProcessId, peerId);
-        return window != 0 && ReadBounds(window, out WindowBounds bounds) ? bounds : null;
+        List<WindowBounds> players = [];
+        EnumWindows((window, unused) =>
+        {
+            if (window == ownWindow || !IsChromeWindow(window, browserProcessId) ||
+                (GetWindowLong(window, ExtendedStyle) & Topmost) == 0 ||
+                !ReadBounds(window, out WindowBounds bounds) || !bounds.Intersects(workArea)) return true;
+
+            string title = ReadTitle(window);
+            int idStart = PlayerTitle.Length;
+            int idEnd = idStart + 32;
+            if (title.Length > idEnd && title[idEnd] == ']' &&
+                title.StartsWith(PlayerTitle, StringComparison.Ordinal) &&
+                Guid.TryParseExact(title.AsSpan(idStart, 32), "N", out _))
+                players.Add(bounds);
+            return true;
+        }, 0);
+        return players;
     }
 
     private static string ReadTitle(nint window)

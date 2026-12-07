@@ -13,7 +13,12 @@ let settings: Settings = defaults;
 let settingsRevision = 0;
 let status = "";
 
-const multi = createMultiSessions({ showStatus, changed: sessionsChanged, connectDesktop });
+const multi = createMultiSessions({
+  showStatus,
+  changed: sessionsChanged,
+  updateWindow,
+  connectDesktop,
+});
 const audio = createAudioMonitor(allSessions, settings);
 
 function broadcast() {
@@ -39,15 +44,11 @@ function allSessions(): PipSession[] {
 }
 
 function updateWindow(session: PipSession) {
-  const peerId = session.id
-    ? [...multi.sessions.keys()].find((id) => id !== session.id)
-    : undefined;
-  sendWindowSettings(session, settings, peerId);
+  sendWindowSettings(session, settings);
 }
 
 function sessionsChanged() {
   broadcast();
-  for (const session of allSessions()) updateWindow(session);
   void audio.sampleTabs();
 }
 
@@ -71,6 +72,7 @@ async function refreshSettings() {
   const next = await readSettings();
   if (revision !== settingsRevision) return;
   settings = next;
+  for (const session of allSessions()) updateWindow(session);
   audio.updateSettings(settings);
   sessionsChanged();
 }

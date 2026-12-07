@@ -50,7 +50,7 @@ internal static class Program
             if (window is null)
             {
                 if (attachFailed) return;
-                if (TryAttach(browserProcess, playerId, settings.PeerId, out window))
+                if (TryAttach(browserProcess, playerId, out window))
                 {
                     pipe.Send(new { type = "ready" });
                 }
@@ -132,7 +132,7 @@ internal static class Program
         }
     }
 
-    private static bool TryAttach(int browserProcess, string? playerId, string? peerId, out PipWindow? window)
+    private static bool TryAttach(int browserProcess, string? playerId, out PipWindow? window)
     {
         window = null;
         if (browserProcess == 0) return false;
@@ -142,10 +142,11 @@ internal static class Program
         if (handle == 0 || !WindowsDesktop.ReadBounds(handle, out WindowBounds bounds)) return false;
         if (multi)
         {
+            WindowBounds workArea = WindowsDesktop.WorkArea(bounds);
+            List<WindowBounds> peers = WindowsDesktop.ReadOtherPlayers(browserProcess, handle, workArea);
+            WindowBounds next = PlayerPlacement.FindOpeningPosition(bounds, workArea, peers);
+            if (next != bounds && WindowsDesktop.Move(handle, next)) bounds = next;
             if (!WindowsDesktop.SetTopmost(handle, true)) return false;
-            if (WindowsDesktop.FindPeer(browserProcess, peerId) is WindowBounds peer && bounds.Intersects(peer) &&
-                PipWindow.FindDodgePosition(bounds, WindowsDesktop.WorkArea(bounds), null, peer) is WindowBounds next &&
-                !next.Intersects(peer) && WindowsDesktop.Move(handle, next)) bounds = next;
         }
         window = new PipWindow(handle, browserProcess, bounds, multi);
         return true;

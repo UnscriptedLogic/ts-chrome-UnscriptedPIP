@@ -61,7 +61,6 @@ export type DesktopCommand = Pick<
 > & {
   type: "settings";
   playerId?: string;
-  peerId?: string;
 };
 
 export type DesktopEvent =

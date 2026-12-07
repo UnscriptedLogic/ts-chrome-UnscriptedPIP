@@ -8,7 +8,7 @@ export interface DesktopHandlers {
   failure(detail: string): void;
 }
 
-export function sendWindowSettings(session: PipSession, settings: Settings, peerId?: string) {
+export function sendWindowSettings(session: PipSession, settings: Settings) {
   const { opacity, hoverOpaque, dodge, duration, easing } = settings;
   const windowOpacity = session.id ? (session.opacity ?? opacity) : opacity;
   post(session.host, {
@@ -19,7 +19,6 @@ export function sendWindowSettings(session: PipSession, settings: Settings, peer
     duration,
     easing,
     playerId: session.id,
-    peerId,
   });
   post(session.playerPort, { type: "windowSettings", opacity: windowOpacity, dodge });
 }

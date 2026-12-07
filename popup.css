@@ -185,6 +185,9 @@ button:disabled {
   list-style: none;
   margin: 10px 0 0;
   padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 #players li {
   display: flex;
