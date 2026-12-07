@@ -1,0 +1,28 @@
+import type { SourceState } from "../shared/messages";
+
+export interface SessionPorts {
+  tabId: number;
+  videoPort?: chrome.runtime.Port;
+  host?: chrome.runtime.Port;
+  playerPort?: chrome.runtime.Port;
+  playerTabId?: number;
+}
+
+export interface NativeSession extends SessionPorts {
+  id?: undefined;
+}
+
+export interface MultiSession extends SessionPorts {
+  id: string;
+  title: string;
+  opacity: number | null;
+  timeout?: ReturnType<typeof setTimeout>;
+  windowId?: number;
+  sourceState?: SourceState;
+  ready?: boolean;
+  captureRequested?: boolean;
+  captureReady?: boolean;
+  desktopReady?: boolean;
+}
+
+export type PipSession = NativeSession | MultiSession;
