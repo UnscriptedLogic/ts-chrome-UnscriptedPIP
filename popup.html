@@ -23,6 +23,7 @@
       </header>
       <div class="actions">
         <button id="toggle-pip" type="button" disabled>Open PiP</button>
+        <button id="collapse-pip" type="button" disabled>♫ Collapse PiP</button>
         <button id="add-multi" type="button" disabled>Add to Multi PiP</button>
       </div>
       <p id="playback-status" role="status"></p>
@@ -93,6 +94,56 @@
           <p id="timing-help" class="hint">
             Times are in milliseconds. Set a fade to 0 for an instant change.
           </p>
+          <form id="audio-exceptions-form">
+            <label for="audio-exceptions">Auto-pause exceptions</label>
+            <p id="audio-exceptions-help" class="hint">
+              One website per line. Subdomains are included.
+            </p>
+            <textarea
+              id="audio-exceptions"
+              rows="4"
+              spellcheck="false"
+              aria-describedby="audio-exceptions-help"
+            ></textarea>
+            <button type="submit">Save exceptions</button>
+          </form>
+        </div>
+      </section>
+      <section aria-label="Miscellaneous settings">
+        <h2>Misc</h2>
+        <label class="row toggle"
+          >Audio visualizer <input id="visualizer-enabled" type="checkbox"
+        /></label>
+        <label class="row toggle" id="visualizer-style-row" hidden
+          >Visualizer style
+          <select id="visualizer-style">
+            <option>Lines</option>
+            <option>Squares</option>
+          </select>
+        </label>
+        <label class="row toggle" id="visualizer-color-mode-row" hidden
+          >Color mode
+          <select id="visualizer-color-mode">
+            <option value="default">Default</option>
+            <option value="solid">Solid color</option>
+            <option value="gradient">Gradient</option>
+          </select>
+        </label>
+        <label class="row toggle" id="visualizer-color-start-row" hidden>
+          <span id="visualizer-color-start-label">Color</span>
+          <input type="color" id="visualizer-color-start" value="#ffa54b" />
+        </label>
+        <label class="row toggle" id="visualizer-color-end-row" hidden
+          >Right color (bass) <input type="color" id="visualizer-color-end" value="#516fff"
+        /></label>
+        <div id="visualizer-sensitivity-row" hidden>
+          <label class="row" for="visualizer-sensitivity"
+            >Sensitivity
+            <output id="visualizer-sensitivity-value" for="visualizer-sensitivity"
+              >100%</output
+            ></label
+          >
+          <input id="visualizer-sensitivity" type="range" min="25" max="300" step="5" value="100" />
         </div>
       </section>
       <p id="desktop-status" class="hint" role="status"></p>

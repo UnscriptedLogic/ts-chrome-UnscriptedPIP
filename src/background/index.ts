@@ -2,7 +2,16 @@ import { errorMessage, isYouTubeTab, post } from "../shared/chrome";
 import type { PopupCommand, PopupResponse, PopupState } from "../shared/messages";
 import { defaults, readSettings, type Settings } from "../shared/settings";
 import { createAudioMonitor } from "./audio";
-import { attachDesktop, sendWindowSettings, type DesktopHandlers } from "./desktop";
+import {
+  attachDesktop,
+  collapseWindow,
+  connectDesktopSource,
+  sendDesktopTitle,
+  sendWindowSettings,
+  stopVisualizerClock,
+  syncVisualizer,
+  type DesktopHandlers,
+} from "./desktop";
 import { createMultiSessions } from "./multi-sessions";
 import type { NativeSession, PipSession } from "./session";
 
@@ -24,11 +33,13 @@ const audio = createAudioMonitor(allSessions, settings);
 function broadcast() {
   const state: PopupState = {
     status,
-    players: [...multi.sessions.values()].map(({ id, tabId, title, ready }) => ({
+    canCollapseNative: Boolean(nativeSession?.supportsCollapse),
+    players: [...multi.sessions.values()].map(({ id, tabId, title, ready, supportsCollapse }) => ({
       id,
       tabId,
       title,
       ready: Boolean(ready),
+      canCollapse: Boolean(ready && supportsCollapse),
     })),
   };
   for (const popup of popupPorts) post(popup, state);
@@ -45,6 +56,7 @@ function allSessions(): PipSession[] {
 
 function updateWindow(session: PipSession) {
   sendWindowSettings(session, settings);
+  syncVisualizer(session, settings);
 }
 
 function sessionsChanged() {
@@ -55,13 +67,16 @@ function sessionsChanged() {
 function connectDesktop(session: PipSession, handlers?: DesktopHandlers) {
   const isActive = () =>
     session.id ? multi.sessions.get(session.id) === session : nativeSession === session;
-  attachDesktop(session, isActive, showStatus, handlers);
+  attachDesktop(session, isActive, showStatus, () => syncVisualizer(session, settings), handlers);
   updateWindow(session);
+  sendDesktopTitle(session);
 }
 
 function endNative(session: NativeSession) {
   if (nativeSession !== session) return;
   nativeSession = undefined;
+  stopVisualizerClock(session);
+  post(session.videoPort, { type: "visualizerMode", style: "Off" });
   session.host?.disconnect();
   showStatus("");
   sessionsChanged();
@@ -86,8 +101,11 @@ chrome.runtime.onConnect.addListener((port) => {
   }
 
   if (multi.connect(port)) {
-    if ([...multi.sessions.values()].some(({ videoPort }) => videoPort === port))
+    const source = [...multi.sessions.values()].find(({ videoPort }) => videoPort === port);
+    if (source) {
       audio.connectSource(port);
+      connectDesktopSource(source, () => settings);
+    }
     return;
   }
 
@@ -102,8 +120,14 @@ chrome.runtime.onConnect.addListener((port) => {
     return;
 
   if (nativeSession) endNative(nativeSession);
-  const session: NativeSession = { videoPort: port, tabId };
+  const session: NativeSession = {
+    videoPort: port,
+    tabId,
+    title: port.sender?.tab?.title || "YouTube",
+    tabMuted: port.sender?.tab?.mutedInfo?.muted,
+  };
   nativeSession = session;
+  connectDesktopSource(session, () => settings);
   port.onDisconnect.addListener(() => endNative(session));
   showStatus("Connecting desktop controls…");
   try {
@@ -131,12 +155,18 @@ chrome.runtime.onMessage.addListener(
       );
       return true;
     }
+    if (message.type === "collapseNative") {
+      collapseWindow(nativeSession);
+      return;
+    }
     const session = multi.sessions.get(message.id);
     if (!session) return;
     if (message.type === "focusMulti" && session.windowId !== undefined) {
       chrome.windows.update(session.windowId, { focused: true }).catch(() => multi.close(session));
     } else if (message.type === "closeMulti") {
       multi.close(session);
+    } else if (message.type === "collapseMulti" && session.ready) {
+      collapseWindow(session);
     }
   },
 );
@@ -147,12 +177,30 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changes) => {
+chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
   for (const session of multi.sessions.values()) {
-    if (session.tabId === tabId && (changes.status === "loading" || changes.url))
+    if (session.tabId !== tabId || changes.url === undefined) continue;
+    // A YouTube playlist swaps videos in place. Full navigation disconnects the source port.
+    if (
+      !isYouTubeTab(changes.url) ||
+      !/^\/(watch$|shorts\/|live\/)/.test(new URL(changes.url).pathname)
+    )
       multi.close(session);
   }
-  if ("audible" in changes || "mutedInfo" in changes) void audio.sampleTabs();
+  if (changes.title !== undefined || changes.mutedInfo !== undefined) {
+    const session = allSessions().find((candidate) => candidate.tabId === tabId);
+    if (session && changes.title !== undefined && session.title !== changes.title) {
+      session.title = changes.title;
+      sendDesktopTitle(session);
+      if (session.id) broadcast();
+    }
+    if (session && changes.mutedInfo !== undefined) {
+      session.tabMuted = changes.mutedInfo.muted;
+      syncVisualizer(session, settings);
+    }
+  }
+  if ("audible" in changes || "mutedInfo" in changes || ("url" in changes && tab.audible))
+    void audio.sampleTabs();
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {

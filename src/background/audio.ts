@@ -1,9 +1,13 @@
+import { isAudioException } from "../shared/audio-exceptions";
 import { post } from "../shared/chrome";
 import type { SourceEvent } from "../shared/messages";
 import { maxFadeDuration, type Settings } from "../shared/settings";
 import type { SessionPorts } from "./session";
 
-type AudioSettings = Pick<Settings, "autoPause" | "fadeOut" | "fadeIn" | "resumeDelay">;
+type AudioSettings = Pick<
+  Settings,
+  "autoPause" | "audioExceptions" | "fadeOut" | "fadeIn" | "resumeDelay"
+>;
 
 export function createAudioMonitor(getSessions: () => SessionPorts[], initial: AudioSettings) {
   let settings = initial;
@@ -60,7 +64,14 @@ export function createAudioMonitor(getSessions: () => SessionPorts[], initial: A
       const audible = await chrome.tabs.query({ audible: true });
       if (revision !== tabRevision) return;
       const managed = new Set(sessions.flatMap(({ tabId, playerTabId }) => [tabId, playerTabId]));
-      reportAudio(audible.some((tab) => !managed.has(tab.id) && !tab.mutedInfo?.muted));
+      reportAudio(
+        audible.some(
+          (tab) =>
+            !managed.has(tab.id) &&
+            !tab.mutedInfo?.muted &&
+            !isAudioException(tab.url, settings.audioExceptions),
+        ),
+      );
     } catch {
       if (revision === tabRevision) reportAudio(false);
     }

@@ -32,13 +32,61 @@ internal static class Program
         (int Percent, bool KeepLayer)? lastOpacityRequest = null;
         long nextOpacityCheck = 0;
         OpacityOverlay? overlay = null;
+        CompactPlayer? compact = null;
+        VisualizerOverlay? visualizerOverlay = null;
+        VisualizerFrame? visualizer = null;
+        long visualizerExpires = 0;
+        string sourceTitle = "YouTube";
         int? sliderOpacity = null;
         using ApplicationContext context = new();
         using System.Windows.Forms.Timer timer = new() { Interval = 16 };
 
+        void Expand()
+        {
+            if (window?.IsCollapsed != true) return;
+            ScreenPoint? position = compact is { WasMoved: true } ? new ScreenPoint(compact.Left, compact.Top) : null;
+            if (window.Expand(position))
+            {
+                compact?.Hide();
+                pipe.Send(new { type = "compactVisibility", visible = false });
+            }
+            else pipe.Send(new { type = "error", detail = "Windows could not restore the PiP window." });
+        }
+
+        void Collapse()
+        {
+            if (window is null || window.IsCollapsed || !window.ReadBounds(out WindowBounds bounds)) return;
+            uint dpi = window.Dpi;
+            if (!window.Collapse())
+            {
+                pipe.Send(new { type = "error", detail = "Windows could not collapse the PiP window." });
+                return;
+            }
+            if (window.ReadBounds(out WindowBounds restored)) bounds = restored;
+            overlay?.Hide();
+            visualizerOverlay?.Hide();
+            compact ??= new CompactPlayer(Expand, action =>
+                pipe.Send(new { type = "compactAction", action = action.ToString().ToLowerInvariant() }));
+            compact.SetTitle(sourceTitle);
+            pipe.TakeCompactPlayback();
+            compact.SetPlayback(null);
+            if (compact.ShowAt(bounds, dpi))
+            {
+                pipe.Send(new { type = "compactVisibility", visible = true });
+                return;
+            }
+            Expand();
+            pipe.Send(new { type = "error", detail = "Windows could not keep the compact player on top." });
+        }
+
         void Tick(object? sender, EventArgs args)
         {
             while (pipe.TryRead(0, out HostSettings change)) settings = change;
+            if (pipe.TakeSourceTitle() is string title)
+            {
+                sourceTitle = title;
+                compact?.SetTitle(title);
+            }
             if (pipe.IsClosed || window is { IsOpen: false })
             {
                 timer.Stop();
@@ -47,12 +95,19 @@ internal static class Program
             }
 
             long now = clock.ElapsedMilliseconds;
+            if (pipe.TakeVisualizerFrame() is VisualizerFrame received && received.Style == settings.Visualizer)
+            {
+                visualizer = received.Samples.Length > 0 ? received : null;
+                visualizerExpires = now + 400;
+            }
+            if (visualizer is not null && (now >= visualizerExpires || visualizer.Style != settings.Visualizer))
+                visualizer = null;
             if (window is null)
             {
                 if (attachFailed) return;
                 if (TryAttach(browserProcess, playerId, out window))
                 {
-                    pipe.Send(new { type = "ready" });
+                    pipe.Send(new { type = "ready", supportsCollapse = true, supportsVisualizer = true });
                 }
                 else
                 {
@@ -62,6 +117,17 @@ internal static class Program
                     timer.Interval = attachFailed ? 350 : 120;
                     return;
                 }
+            }
+
+            bool collapseRequested = pipe.TakeCollapseRequest();
+            if (window!.IsCollapsed && window.IsVisible) Expand();
+            if (collapseRequested) Collapse();
+            if (window.IsCollapsed)
+            {
+                if (pipe.TakeCompactPlayback() is CompactPlaybackState playback) compact?.SetPlayback(playback);
+                compact?.SetVisualizer(visualizer, settings.Palette);
+                timer.Interval = visualizer is null ? 100 : 33;
+                return;
             }
 
             bool adjusting = overlay?.IsAdjusting == true;
@@ -82,7 +148,7 @@ internal static class Program
                 if (failed && !dodgeFailed)
                     pipe.Send(new { type = "error", detail = "Windows could not move the PiP window." });
                 else if (!failed && dodgeFailed && !opacityFailed)
-                    pipe.Send(new { type = "ready" });
+                    pipe.Send(new { type = "ready", supportsCollapse = true, supportsVisualizer = true });
                 dodgeFailed = failed;
 
                 nint overlayHandle = overlay is { Visible: true } ? overlay.Handle : 0;
@@ -101,13 +167,13 @@ internal static class Program
                 if (!success && !opacityFailed)
                     pipe.Send(new { type = "error", detail = "Windows could not change the PiP window opacity." });
                 else if (success && opacityFailed && !dodgeFailed)
-                    pipe.Send(new { type = "ready" });
+                    pipe.Send(new { type = "ready", supportsCollapse = true, supportsVisualizer = true });
                 opacityFailed = !success;
             }
 
             if (showOverlay)
             {
-                overlay ??= new OpacityOverlay(value => sliderOpacity = value);
+                overlay ??= new OpacityOverlay(value => sliderOpacity = value, Collapse);
                 overlay.ShowOver(bounds, window.Dpi, baseOpacity);
             }
             else if (overlay is { Visible: true })
@@ -115,7 +181,14 @@ internal static class Program
                 overlay.Hide();
             }
 
-            int interval = window.IsSliding ? 12 : settings.Dodge || hovered || adjusting ? 24 : 45;
+            if (visualizer is not null && window.ReadBounds(out WindowBounds playerBounds))
+            {
+                visualizerOverlay ??= new VisualizerOverlay();
+                visualizerOverlay.ShowOver(window, playerBounds, visualizer, settings.Palette, requestedOpacity.Percent);
+            }
+            else if (visualizerOverlay is { Visible: true }) visualizerOverlay.Hide();
+
+            int interval = window.IsSliding ? 12 : settings.Dodge || hovered || adjusting ? 24 : visualizer is not null ? 33 : 45;
             if (timer.Interval != interval) timer.Interval = interval;
         }
 
@@ -128,6 +201,8 @@ internal static class Program
         finally
         {
             overlay?.Dispose();
+            visualizerOverlay?.Dispose();
+            compact?.Dispose();
             window?.Dispose();
         }
     }

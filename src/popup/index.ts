@@ -5,6 +5,7 @@ import type { PlayerStatus } from "../shared/source-player";
 import { bindSettingsPanel } from "./settings-panel";
 
 const button = getElement("#toggle-pip", HTMLButtonElement);
+const collapse = getElement("#collapse-pip", HTMLButtonElement);
 const main = getElement("main", HTMLElement);
 const closeButton = getElement("#close-popup", HTMLButtonElement);
 const addMulti = getElement("#add-multi", HTMLButtonElement);
@@ -27,6 +28,11 @@ function closePopup() {
 }
 
 closeButton.addEventListener("click", closePopup);
+collapse.addEventListener("click", () => {
+  void chrome.runtime
+    .sendMessage({ type: "collapseNative" } satisfies PopupCommand)
+    .catch(() => {});
+});
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !(event.target instanceof HTMLSelectElement)) {
     event.preventDefault();
@@ -34,38 +40,47 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
-desktopPort.onMessage.addListener(({ status, players: sessions }: PopupState) => {
-  desktopStatus.textContent = status;
-  openPlayers = sessions;
-  players.hidden = sessions.length === 0;
-  players.replaceChildren(
-    ...sessions.map((session) => {
-      const row = document.createElement("li");
-      const title = document.createElement("span");
-      title.textContent = session.ready ? session.title : `${session.title} (opening)`;
-      title.title = session.title;
-      row.append(title);
-      for (const [label, type] of [
-        ["Focus", "focusMulti"],
-        ["Close", "closeMulti"],
-      ] as const) {
-        const action = document.createElement("button");
-        action.type = "button";
-        action.textContent = label;
-        action.setAttribute("aria-label", `${label} ${session.title}`);
-        action.disabled = type === "focusMulti" && !session.ready;
-        action.onclick = () =>
-          void chrome.runtime
-            .sendMessage({ type, id: session.id } satisfies PopupCommand)
-            .catch(() => {});
-        row.append(action);
-      }
-      return row;
-    }),
-  );
-  updateMultiButton();
-});
+desktopPort.onMessage.addListener(
+  ({ status, canCollapseNative, players: sessions }: PopupState) => {
+    desktopStatus.textContent = status;
+    collapse.disabled = !canCollapseNative;
+    openPlayers = sessions;
+    players.hidden = sessions.length === 0;
+    players.replaceChildren(
+      ...sessions.map((session) => {
+        const row = document.createElement("li");
+        const title = document.createElement("span");
+        title.textContent = session.ready ? session.title : `${session.title} (opening)`;
+        title.title = session.title;
+        row.append(title);
+        for (const [label, type] of [
+          ["Focus", "focusMulti"],
+          ["♫", "collapseMulti"],
+          ["Close", "closeMulti"],
+        ] as const) {
+          const action = document.createElement("button");
+          action.type = "button";
+          action.textContent = label;
+          const actionLabel = type === "collapseMulti" ? "Collapse" : label;
+          action.setAttribute("aria-label", `${actionLabel} ${session.title}`);
+          if (type === "collapseMulti") action.title = "Collapse to music icon";
+          action.disabled =
+            (type === "focusMulti" && !session.ready) ||
+            (type === "collapseMulti" && !session.canCollapse);
+          action.onclick = () =>
+            void chrome.runtime
+              .sendMessage({ type, id: session.id } satisfies PopupCommand)
+              .catch(() => {});
+          row.append(action);
+        }
+        return row;
+      }),
+    );
+    updateMultiButton();
+  },
+);
 desktopPort.onDisconnect.addListener(() => {
+  collapse.disabled = true;
   if (chrome.runtime.lastError)
     desktopStatus.textContent = "Reload the extension and reopen this popup.";
 });

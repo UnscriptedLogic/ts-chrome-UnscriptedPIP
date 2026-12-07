@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "UnscriptedPIP",
-  "version": "0.2.9",
+  "version": "0.2.17",
   "description": "Pop out YouTube with desktop window controls and optional automatic pause.",
   "icons": {
     "128": "assets/icon-128.png"
   },
-  "permissions": ["activeTab", "scripting", "storage", "nativeMessaging", "tabCapture"],
+  "permissions": ["activeTab", "scripting", "storage", "nativeMessaging", "tabCapture", "tabs"],
   "background": {
     "service_worker": "extension-js/background.js",
     "type": "module"

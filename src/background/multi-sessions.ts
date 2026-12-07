@@ -1,6 +1,6 @@
 import { errorMessage, isYouTubeTab, post } from "../shared/chrome";
 import type { PlayerEvent, SourceEvent } from "../shared/messages";
-import type { DesktopHandlers } from "./desktop";
+import { collapseWindow, stopVisualizerClock, type DesktopHandlers } from "./desktop";
 import type { MultiSession } from "./session";
 
 interface MultiDependencies {
@@ -25,6 +25,7 @@ export function createMultiSessions({
     if (!sessions.delete(session.id)) return;
     sessionsByTab.delete(session.tabId);
     clearTimeout(session.timeout);
+    stopVisualizerClock(session);
     session.host?.disconnect();
     session.videoPort?.disconnect();
     session.playerPort?.disconnect();
@@ -57,6 +58,7 @@ export function createMultiSessions({
       id: crypto.randomUUID().replaceAll("-", ""),
       tabId,
       title: tab.title || "YouTube",
+      tabMuted: tab.mutedInfo?.muted,
       opacity: null,
     };
     sessions.set(session.id, session);
@@ -168,6 +170,9 @@ export function createMultiSessions({
           break;
         case "playback":
           post(session.videoPort, { type: "playback" });
+          break;
+        case "collapse":
+          if (session.ready) collapseWindow(session);
           break;
         case "mute":
           if (typeof message.muted === "boolean") post(session.videoPort, message);

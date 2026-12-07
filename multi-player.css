@@ -41,6 +41,9 @@ button {
   padding: 4px 6px;
   font: inherit;
 }
+#collapse {
+  color: #ff8736;
+}
 label {
   display: flex;
   align-items: center;

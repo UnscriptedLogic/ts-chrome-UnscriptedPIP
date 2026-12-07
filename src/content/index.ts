@@ -2,7 +2,9 @@ import { post } from "../shared/chrome";
 import type { SourceCommand } from "../shared/messages";
 import type { PlayerStatus } from "../shared/source-player";
 import { createAutoPause } from "./auto-pause";
+import { createCompactPlayback } from "./compact-playback";
 import { watchSource } from "./source-state";
+import { createVisualizer } from "./visualizer";
 
 function createSourcePlayer(version: string) {
   let active: { port: chrome.runtime.Port; multi: boolean; dispose: () => void } | undefined;
@@ -10,6 +12,12 @@ function createSourcePlayer(version: string) {
 
   function inspect(): PlayerStatus {
     return { open: Boolean(document.pictureInPictureElement) };
+  }
+
+  function restoreConnection(): PlayerStatus {
+    const video = document.pictureInPictureElement;
+    if (!active && video && video instanceof HTMLVideoElement) connectPlayer(video);
+    return inspect();
   }
 
   function disconnectPlayer() {
@@ -24,12 +32,16 @@ function createSourcePlayer(version: string) {
       name: multiId ? `multi-source:${multiId}` : "pip-video",
     });
     const audio = createAutoPause(video, (message) => post(port, message));
+    const visualizer = createVisualizer(video, (frame) => post(port, frame));
+    const compactPlayback = createCompactPlayback(video, (state) => post(port, state));
     let watcher: ReturnType<typeof watchSource> | undefined;
     active = {
       port,
       multi: Boolean(multiId),
       dispose() {
         audio.dispose();
+        visualizer.dispose();
+        compactPlayback.dispose();
         watcher?.dispose();
         video.removeEventListener("leavepictureinpicture", disconnectPlayer);
         window.removeEventListener("pagehide", disconnectPlayer);
@@ -42,6 +54,11 @@ function createSourcePlayer(version: string) {
       if (active?.port !== port) return;
       if (message.type === "competingAudio") audio.updateCompetingAudio(message);
       if (message.type === "fadeProgress") audio.advanceFade(message);
+      if (message.type === "visualizerMode")
+        visualizer.setStyle(message.style, message.sensitivity);
+      if (message.type === "visualizerTick") visualizer.sample();
+      if (message.type === "compactVisibility") compactPlayback.watch(message.visible);
+      if (message.type === "compactAction") compactPlayback.act(message.action);
       if (multiId && message.type === "playback") {
         if (video.paused) void video.play().catch(() => {});
         else video.pause();
@@ -125,7 +142,7 @@ function createSourcePlayer(version: string) {
     }
   }
 
-  return { inspect, toggle, startMulti, version };
+  return { inspect: restoreConnection, toggle, startMulti, version };
 }
 
 const version = chrome.runtime.getManifest().version;

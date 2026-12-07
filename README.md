@@ -35,6 +35,12 @@ You need Chrome and Node.js 22.18 or later. Install the .NET 10 SDK on Windows i
 
 If the extension pauses playback, it can resume it automatically. Manually starting playback overrides auto-pause for that interruption. Videos in the same Multi PiP group can play together without triggering auto-pause.
 
+With auto-pause enabled, edit **Audio → Auto-pause exceptions** and select **Save exceptions**. Enter one domain per line. Entries include subdomains, so `itch.io` also covers creator pages. Chrome tab URLs are checked locally to match the list.
+
+With the Windows companion connected, turn on **Misc → Audio visualizer** and choose **Lines** for a spectrum curve or **Squares** for stacked, multicolored equalizer columns. Use **Color mode** to keep the default colors, pick one solid color, or set a gradient from treble on the left to bass on the right. **Sensitivity** adjusts the response in expanded and collapsed PiP. Audio analysis runs locally.
+
+With the Windows companion connected, select **♫ Collapse PiP** in the toolbar popup for regular PiP. For Multi PiP, select **♫** beside the player in the popup or in the floating player itself. Audio keeps playing and long titles scroll. Use the compact controls to play, pause, loop the current video, or switch videos when YouTube has a previous or next video available. Drag the compact player to move it, drag the lower-right corner to resize it, or click the note to restore the video. Regular PiP also has a collapse button in its hover overlay. Hold **Alt** to reach that overlay when cursor dodge is on.
+
 ## ⚙️ How it works
 
 The TypeScript extension controls playback in the source tab. Regular PiP uses Chrome's built-in floating player. Multi PiP mirrors the video area of the source tabs into separate extension windows and keeps audio on the source tabs. The C# Windows companion communicates with Chrome through Native Messaging and manages window opacity, positioning, and cursor dodge.

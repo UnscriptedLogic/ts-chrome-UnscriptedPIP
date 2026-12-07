@@ -44,6 +44,9 @@ internal static class WindowsDesktop
     private const uint UseAlpha = 2;
     private const int Topmost = 0x00000008;
     private const int NoSizeZOrderOrActivate = 0x0015;
+    private const uint KeepPosition = 0x0002;
+    private const uint ShowWindowFlag = 0x0040;
+    private const uint HideWindowFlag = 0x0080;
     private const string PlayerTitle = "UnscriptedPIP [";
     private const int Alt = 0x12;
     private const int LeftMouseButton = 0x01;
@@ -156,9 +159,9 @@ internal static class WindowsDesktop
         return title.ToString();
     }
 
-    public static bool BelongsToBrowser(nint window, int browserProcessId)
+    public static bool BelongsToBrowser(nint window, int browserProcessId, bool allowHidden = false)
     {
-        if (!IsWindowVisible(window)) return false;
+        if (!allowHidden && !IsWindowVisible(window)) return false;
         GetWindowThreadProcessId(window, out uint owner);
         return owner == browserProcessId;
     }
@@ -202,6 +205,11 @@ internal static class WindowsDesktop
 
     public static bool Move(nint window, WindowBounds bounds) =>
         SetWindowPos(window, 0, bounds.Left, bounds.Top, 0, 0, NoSizeZOrderOrActivate);
+
+    public static bool IsVisible(nint window) => IsWindowVisible(window);
+
+    public static bool SetVisible(nint window, bool visible) =>
+        SetWindowPos(window, 0, 0, 0, 0, 0, NoSizeZOrderOrActivate | KeepPosition | (visible ? ShowWindowFlag : HideWindowFlag));
 
     public static bool SetTopmost(nint window, bool topmost) =>
         SetWindowPos(window, topmost ? -1 : -2, 0, 0, 0, 0, 0x0013);

@@ -10,6 +10,7 @@ const video = getElement("#video", HTMLVideoElement);
 const status = getElement("#status", HTMLParagraphElement);
 const playback = getElement("#playback", HTMLButtonElement);
 const mute = getElement("#mute", HTMLButtonElement);
+const collapse = getElement("#collapse", HTMLButtonElement);
 const opacity = getElement("#opacity", HTMLInputElement);
 const opacityValue = getElement("#opacity-value", HTMLOutputElement);
 let crop: VideoCrop | null = null;
@@ -48,6 +49,9 @@ if (!/^[0-9a-f]{32}$/.test(id)) {
         ready = true;
         layoutVideo();
         break;
+      case "collapseAvailable":
+        collapse.hidden = false;
+        break;
       case "sourceState":
         crop = message.crop;
         playback.disabled = mute.disabled = false;
@@ -64,6 +68,7 @@ if (!/^[0-9a-f]{32}$/.test(id)) {
     }
   });
   playback.addEventListener("click", () => post(port, { type: "playback" }));
+  collapse.addEventListener("click", () => post(port, { type: "collapse" }));
   mute.addEventListener("click", () =>
     post(port, { type: "mute", muted: mute.dataset.muted !== "true" }),
   );

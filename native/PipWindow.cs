@@ -1,4 +1,4 @@
-internal sealed class PipWindow(nint handle, int browserProcessId, WindowBounds bounds, bool multi) : IDisposable
+internal sealed class PipWindow(nint handle, int browserProcessId, WindowBounds bounds, bool multi) : IDisposable, IWin32Window
 {
     private const int CursorPadding = PlayerPlacement.CursorPadding;
     private const int ReturnDelayMs = 160;
@@ -9,8 +9,34 @@ internal sealed class PipWindow(nint handle, int browserProcessId, WindowBounds 
     private long returnAfter;
     private OpacityLayer opacityLayer;
 
-    public bool IsOpen => multi ? WindowsDesktop.BelongsToBrowser(handle, browserProcessId) :
-        WindowsDesktop.IsPictureInPicture(handle, browserProcessId);
+    nint IWin32Window.Handle => handle;
+
+    public bool IsOpen => IsCollapsed || multi
+        ? WindowsDesktop.BelongsToBrowser(handle, browserProcessId, allowHidden: IsCollapsed)
+        : WindowsDesktop.IsPictureInPicture(handle, browserProcessId);
+
+    public bool IsCollapsed { get; private set; }
+
+    public bool IsVisible => WindowsDesktop.IsVisible(handle);
+
+    public bool Collapse()
+    {
+        if (!RestoreHome() || !WindowsDesktop.SetVisible(handle, false)) return false;
+        IsCollapsed = true;
+        return true;
+    }
+
+    public bool Expand(ScreenPoint? position = null)
+    {
+        if (!IsVisible && position is ScreenPoint point && ReadBounds(out WindowBounds bounds))
+        {
+            WindowBounds target = bounds.At(point.X, point.Y);
+            WindowsDesktop.Move(handle, target.ClampTo(WindowsDesktop.WorkArea(target)));
+        }
+        if (!IsVisible && !WindowsDesktop.SetVisible(handle, true)) return false;
+        IsCollapsed = false;
+        return true;
+    }
 
     public bool IsSliding => slide.HasValue;
 
@@ -109,6 +135,7 @@ internal sealed class PipWindow(nint handle, int browserProcessId, WindowBounds 
     public void Dispose()
     {
         if (!IsOpen) return;
+        if (IsCollapsed) Expand();
         RestoreHome();
         WindowsDesktop.RestoreOpacity(handle, ref opacityLayer);
         if (multi) WindowsDesktop.SetTopmost(handle, false);

@@ -156,6 +156,7 @@ button {
   background-color: var(--orange-bright);
 }
 #add-multi {
+  grid-column: 1 / -1;
   color: var(--orange);
   border-color: #a75726;
 }
@@ -242,6 +243,38 @@ h2 {
 #dodge-help,
 #timing-help {
   margin-top: 4px;
+}
+#audio-exceptions-form {
+  margin-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+#audio-exceptions {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  padding: 6px 8px;
+  color: var(--text);
+  background: var(--black);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+}
+#visualizer-style-row[hidden],
+#visualizer-color-mode-row[hidden],
+#visualizer-color-start-row[hidden],
+#visualizer-color-end-row[hidden] {
+  display: none;
+}
+#visualizer-color-start,
+#visualizer-color-end {
+  width: 42px;
+  height: 26px;
+  padding: 2px;
+  background: var(--black);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
 }
 input[type="range"] {
   display: block;

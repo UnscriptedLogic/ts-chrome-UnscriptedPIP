@@ -1,14 +1,19 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 
 internal readonly record struct HostSettings(int Opacity, bool HoverOpaque, bool Dodge, int Duration,
-    SlideEasing Easing, string? PlayerId);
+    SlideEasing Easing, string? PlayerId, VisualizerStyle Visualizer, VisualizerPalette Palette);
 
 internal sealed class NativePipe
 {
     private readonly BlockingCollection<HostSettings> commands = new(8);
     private readonly Stream output = Console.OpenStandardOutput();
+    private int collapseRequested;
+    private string? sourceTitle;
+    private VisualizerFrame? visualizerFrame;
+    private CompactPlaybackState? compactPlayback;
 
     public NativePipe()
     {
@@ -20,6 +25,12 @@ internal sealed class NativePipe
 
     public bool TryRead(int waitMilliseconds, out HostSettings settings) =>
         commands.TryTake(out settings, waitMilliseconds);
+
+    public bool TakeCollapseRequest() => Interlocked.Exchange(ref collapseRequested, 0) != 0;
+
+    public string? TakeSourceTitle() => Interlocked.Exchange(ref sourceTitle, null);
+    public VisualizerFrame? TakeVisualizerFrame() => Interlocked.Exchange(ref visualizerFrame, null);
+    public CompactPlaybackState? TakeCompactPlayback() => Interlocked.Exchange(ref compactPlayback, null);
 
     public void Send<T>(T message)
     {
@@ -46,8 +57,31 @@ internal sealed class NativePipe
                 using JsonDocument message = JsonDocument.Parse(json);
                 JsonElement root = message.RootElement;
                 if (root.ValueKind != JsonValueKind.Object ||
-                    !root.TryGetProperty("type", out JsonElement type) || type.ValueKind != JsonValueKind.String ||
-                    type.GetString() != "settings" ||
+                    !root.TryGetProperty("type", out JsonElement type) || type.ValueKind != JsonValueKind.String) continue;
+                if (type.GetString() == "collapse")
+                {
+                    Interlocked.Exchange(ref collapseRequested, 1);
+                    continue;
+                }
+                if (type.GetString() == "title")
+                {
+                    if (root.TryGetProperty("title", out JsonElement value) && value.ValueKind == JsonValueKind.String)
+                        Interlocked.Exchange(ref sourceTitle, value.GetString());
+                    continue;
+                }
+                if (type.GetString() == "visualizerFrame")
+                {
+                    ReadVisualizerFrame(root);
+                    continue;
+                }
+                if (type.GetString() == "compactPlayback")
+                {
+                    Interlocked.Exchange(ref compactPlayback,
+                        new CompactPlaybackState(IsTrue(root, "paused"), IsTrue(root, "looping"),
+                            IsTrue(root, "previous"), IsTrue(root, "next")));
+                    continue;
+                }
+                if (type.GetString() != "settings" ||
                     !root.TryGetProperty("opacity", out JsonElement opacity) || opacity.ValueKind != JsonValueKind.Number ||
                     !opacity.TryGetInt32(out int percent) || percent is < 20 or > 100 ||
                     !root.TryGetProperty("dodge", out JsonElement dodge) ||
@@ -65,7 +99,8 @@ internal sealed class NativePipe
                 string? playerId = root.TryGetProperty("playerId", out JsonElement player) &&
                     player.ValueKind == JsonValueKind.String ? player.GetString() : null;
                 if (playerId is not null && !Guid.TryParseExact(playerId, "N", out _)) continue;
-                commands.Add(new HostSettings(percent, hoverOpaque, dodge.GetBoolean(), duration, curve, playerId));
+                commands.Add(new HostSettings(percent, hoverOpaque, dodge.GetBoolean(), duration, curve, playerId,
+                    ReadVisualizerStyle(root, "visualizerStyle"), ReadPalette(root)));
             }
         }
         catch (IOException)
@@ -80,5 +115,55 @@ internal sealed class NativePipe
         {
             commands.CompleteAdding();
         }
+    }
+
+    private static bool IsTrue(JsonElement root, string property) =>
+        root.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.True;
+
+    private static VisualizerPalette ReadPalette(JsonElement root)
+    {
+        if (!root.TryGetProperty("visualizerColorMode", out JsonElement mode) || mode.ValueKind != JsonValueKind.String)
+            return default;
+        Color start = ReadColor(root, "visualizerColorStart");
+        if (start.IsEmpty) return default;
+        return mode.GetString() switch
+        {
+            "solid" => new VisualizerPalette(start, Color.Empty),
+            "gradient" => new VisualizerPalette(start, ReadColor(root, "visualizerColorEnd")),
+            _ => default,
+        };
+    }
+
+    private static Color ReadColor(JsonElement root, string property)
+    {
+        if (root.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String &&
+            value.GetString() is { Length: 7 } text && text[0] == '#' &&
+            int.TryParse(text.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb))
+            return Color.FromArgb(rgb | unchecked((int)0xff000000));
+        return Color.Empty;
+    }
+
+    private static VisualizerStyle ReadVisualizerStyle(JsonElement root, string property) =>
+        root.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() switch
+            {
+                "Lines" => VisualizerStyle.Lines,
+                "Squares" => VisualizerStyle.Squares,
+                _ => VisualizerStyle.Off,
+            }
+            : VisualizerStyle.Off;
+
+    private void ReadVisualizerFrame(JsonElement root)
+    {
+        VisualizerStyle style = ReadVisualizerStyle(root, "style");
+        if (style == VisualizerStyle.Off || !root.TryGetProperty("samples", out JsonElement values) ||
+            values.ValueKind != JsonValueKind.Array || values.GetArrayLength() is not (0 or VisualizerFrame.SampleCount)) return;
+        byte[] samples = new byte[values.GetArrayLength()];
+        int index = 0;
+        foreach (JsonElement value in values.EnumerateArray())
+        {
+            if (value.ValueKind != JsonValueKind.Number || !value.TryGetByte(out samples[index++])) return;
+        }
+        Interlocked.Exchange(ref visualizerFrame, new VisualizerFrame(style, samples));
     }
 }

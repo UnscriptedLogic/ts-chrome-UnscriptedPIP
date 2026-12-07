@@ -2,8 +2,13 @@ import type { SourceState } from "../shared/messages";
 
 export interface SessionPorts {
   tabId: number;
+  title: string;
   videoPort?: chrome.runtime.Port;
   host?: chrome.runtime.Port;
+  supportsCollapse?: boolean;
+  supportsVisualizer?: boolean;
+  visualizerTimer?: ReturnType<typeof setInterval>;
+  tabMuted?: boolean;
   playerPort?: chrome.runtime.Port;
   playerTabId?: number;
 }
@@ -14,7 +19,6 @@ export interface NativeSession extends SessionPorts {
 
 export interface MultiSession extends SessionPorts {
   id: string;
-  title: string;
   opacity: number | null;
   timeout?: ReturnType<typeof setTimeout>;
   windowId?: number;
