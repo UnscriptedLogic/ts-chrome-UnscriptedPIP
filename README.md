@@ -60,6 +60,12 @@ dotnet build native/UnscriptedPip.Host.csproj -c Release
 
 Close any PiP windows before rebuilding the companion. If you move the repository, load it again in Chrome and rerun the companion installer with the new extension ID.
 
+## Chrome Web Store ZIP
+
+Run `npm ci` once, then run `.\package-extension.bat` to build the current manifest version into `release/UnscriptedPIP-<version>.zip`. Pass `patch`, `minor`, or `major` to write a new version to the manifest after the ZIP is created. For example, `.\package-extension.bat patch` advances `0.2.9` to `0.2.10`.
+
+Upload the ZIP in the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole). The Windows companion is installed separately. Use the ID of the Web Store extension when registering the companion for a store installation.
+
 ## Limitations
 
 - Multi PiP requires the Windows companion and opens one player per source tab. There is no preset player count. Smooth playback depends on available system resources, and windows can overlap when the monitor fills up.

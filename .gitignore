@@ -2,3 +2,4 @@ native/bin/
 native/obj/
 node_modules/
 extension-js/
+release/
